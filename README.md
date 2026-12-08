@@ -5,12 +5,12 @@ An open-world 3D exploration game that runs in the browser. No quests, no combat
 **Play:** https://tonyispht.github.io/InfiniteHorizons/
 
 A seeded 12 km world with forests, mountains, rivers, waterfalls, lakes, beaches, jungle, desert,
-snow, caves, villages and ruins, day and night, changing weather, first and third person, a map
+snow, caves, villages, ruins and a modern city, flying, day and night, changing weather, first and third person, a map
 and saving. Babylon.js on WebGL2. Everything is generated in code.
 
 ## Controls
 
-WASD move, Shift sprint, Space jump, C crouch, X walk, V camera, M map, H hide interface,
+WASD move, Shift sprint, Space jump, C crouch, X walk, F fly, V camera, M map, H hide interface,
 F3 performance, P or Esc menu. Touch and gamepad are also supported.
 
 ## Build
