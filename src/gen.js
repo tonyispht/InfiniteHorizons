@@ -203,6 +203,27 @@ export function generate(seed, progress = () => {}) {
     if (s > best) { best = s; spawn = { x, z, yaw: 0 }; }
   }
   spawn = spawn || { x: 0, z: 0, yaw: 0 };
+  // ---------- the city: one per world, on the flattest dry ground that is clear of landmarks ----------
+  // Placed last, with its own random stream, so nothing else in an existing seed moves.
+  {
+    const Rc = rng(seed ^ 0xc17c); let site = null, score = -1e9;
+    for (const clear of [330, 230, 0]) {
+      for (let t = 0; t < 9000; t++) {
+        const x = (Rc() - 0.5) * SIZE * 0.8, z = (Rc() - 0.5) * SIZE * 0.8, c = cellOf(x, z), cx = wxz(c % N), cz = wxz((c / N) | 0);
+        if (H[c] < 4 || H[c] > 120 || !pois.every(p => p.type === 'lake' || p.type === 'waterfall' ? Math.hypot(p.x - cx, p.z - cz) > 230 : Math.hypot(p.x - cx, p.z - cz) > clear)) continue;
+        let lo = H[c], hi = H[c], bad = 0;
+        for (let dj = -16; dj <= 16; dj += 2) for (let di = -16; di <= 16; di += 2) {
+          const n = idx(clamp((c % N) + di, 0, N - 1), clamp(((c / N) | 0) + dj, 0, N - 1)), core = Math.abs(di) <= 12 && Math.abs(dj) <= 12;
+          if (core) { lo = Math.min(lo, H[n]); hi = Math.max(hi, H[n]); }
+          if (lake[n] > -999 || flux[n] > THRESH || H[n] < 1.5) bad += core ? 12 : 1;
+        }
+        const s = -(hi - lo) - bad * 3 - Math.abs(Math.hypot(cx - spawn.x, cz - spawn.z) - 800) / 90;
+        if (s > score) { score = s; site = { x: cx, z: cz, y: H[c] }; }
+      }
+      if (site) break;
+    }
+    if (site) pois.push({ type: 'city', ...site, rot: 0, seed: (Rc() * 1e9) | 0 });
+  }
   progress('Waking the world', 0.95);
   return { seed, H, lake, rivers, falls, roads, pois, spawn };
 }

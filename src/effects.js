@@ -4,7 +4,7 @@ import * as S from './shaders.js';
 import { Builder, instanced } from './models.js';
 import { rng, hash2, clamp, lerp } from './util.js';
 
-export function createEffects(R, groundHeight, structures) {
+export function createEffects(R, groundHeight, structures, paved = () => false) {
   const { scene, g } = R, rn = rng(77);
 
   // ---------- particles and decals share one shader ----------
@@ -82,7 +82,7 @@ export function createEffects(R, groundHeight, structures) {
   const cells = new Map(); const CELL = 8;
   function pebbleCell(i, j) {
     const list = [];
-    const n = (hash2(i, j, 5) * 7) | 0;
+    const n = paved((i + 0.5) * CELL, (j + 0.5) * CELL) ? 0 : (hash2(i, j, 5) * 7) | 0;
     for (let k = 0; k < n; k++) {
       const x = (i + hash2(i, j, 10 + k)) * CELL, z = (j + hash2(i, j, 30 + k)) * CELL, r = 0.06 + hash2(i, j, 50 + k) ** 2 * 0.13;
       list.push({ x, z, y: groundHeight(x, z) + r * 0.45, r, vx: 0, vy: 0, vz: 0, a: hash2(i, j, 70 + k) * 6.28, awake: false });

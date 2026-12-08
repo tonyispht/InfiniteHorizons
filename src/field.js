@@ -1,5 +1,6 @@
 // Fine-grained world sampling, shared by the main thread (collision) and workers (meshing).
 import { buildingsFor } from './settlement.js';
+import { inCity, surfaceKind, CITY_HALF } from './city.js';
 import { clamp, lerp, smooth, hash2, makeNoise } from './util.js';
 import { SIZE, CELL, N, HALF, SEA, climate } from './gen.js';
 
@@ -26,6 +27,8 @@ export function createField(world) {
     return cr(row(j - 1), row(j), row(j + 1), row(j + 2), tz);
   }
   for (const p of world.pois) { const r = FLAT[p.type]; if (r) { p.y = baseAt(p.x, p.z); bin(flatBins, { ax: p.x, az: p.z, bx: p.x, bz: p.z, r, y: p.y }, r * 1.9); } }
+  const city = world.pois.find(p => p.type === 'city') || null;
+  if (city) { city.y = baseAt(city.x, city.z); bin(flatBins, { ax: city.x, az: city.z, bx: city.x, bz: city.z, r: CITY_HALF * 1.45, y: city.y, smoothTop: true }, CITY_HALF * 1.45 * 1.9); }
   const roomBins = new Map();
   for (const p of world.pois) for (const b of buildingsFor(p)) bin(roomBins, { ax: b.x, az: b.z, bx: b.x, bz: b.z, c: Math.cos(b.rot), s: Math.sin(b.rot), hx: b.w / 2 + 0.3, hz: b.d / 2 + 0.3 }, Math.hypot(b.w, b.d) / 2 + 1);
   for (const p of world.pois) if (p.type === 'arch' || p.type === 'spires' || p.type === 'wreck') bin(flatBins, { ax: p.x, az: p.z, bx: p.x, bz: p.z, r: 11, y: 0, clearOnly: true }, 22);
@@ -54,7 +57,7 @@ export function createField(world) {
     let water = SEA, river = 0, road = 0, clear = 0, hole = false;
     const key = binKey(Math.floor(x / BIN), Math.floor(z / BIN));
     const fl = flatBins.get(key);
-    if (fl) for (const s of fl) { const d = Math.hypot(x - s.ax, z - s.az); if (d < s.r * 1.9) { const k = s.clearOnly ? 0 : 1 - smooth(s.r, s.r * 1.9, d); h = lerp(h, s.clearOnly ? h : s.y + (lod < 1 ? noise(x / 9, z / 9) * 0.12 : 0), k); clear = Math.max(clear, 1 - smooth(s.r * 0.9, s.r * 1.3, d)); } }
+    if (fl) for (const s of fl) { const d = Math.hypot(x - s.ax, z - s.az); if (d < s.r * 1.9) { const k = s.clearOnly ? 0 : 1 - smooth(s.r, s.r * 1.9, d); h = lerp(h, s.clearOnly ? h : s.y + (lod < 1 && !s.smoothTop ? noise(x / 9, z / 9) * 0.12 : 0), k); clear = Math.max(clear, 1 - smooth(s.r * 0.9, s.r * 1.3, d)); } }
     const rm = roomBins.get(key);
     if (rm) for (const q of rm) { const dx = x - q.ax, dz = z - q.az; if (Math.abs(dx * q.c - dz * q.s) < q.hx && Math.abs(dx * q.s + dz * q.c) < q.hz) hole = true; }
     const cv = caveBins.get(key);
@@ -86,6 +89,11 @@ export function createField(world) {
         }
       }
     }
+    if (inCity(city, x, z, 1)) {
+      h = city.y; water = SEA; river = 0; road = 0;
+      const lawn = surfaceKind(x - city.x, z - city.z) === 'park';
+      hole = !lawn; clear = lawn ? 0.06 : 1;
+    }
     out.h = h; out.water = water; out.river = river; out.road = road; out.clear = clear; out.still = still; out.hole = hole;
     return out;
   }
@@ -107,5 +115,5 @@ export function createField(world) {
     return B.MEADOW;
   }
   function slopeOf(x, z, h, e = 2) { return Math.hypot(height(x + e, z, 1) - height(x - e, z, 1), height(x, z + e, 1) - height(x, z - e, 1)) / (2 * e); }
-  return { noise, sample, height, biomeAt, slopeOf, baseAt, lakeAt };
+  return { noise, city, sample, height, biomeAt, slopeOf, baseAt, lakeAt };
 }

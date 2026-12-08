@@ -1,6 +1,7 @@
 // Where every building stands and what kind it is. Shared by the terrain (to keep grass out of
 // the rooms) and by the structures (which ask the building generator for the actual models).
 import { rng } from './util.js';
+import { cityBuildings } from './city.js';
 
 const pick = (r, list) => list[(r() * list.length) | 0];
 
@@ -12,6 +13,7 @@ const VILLAGES = [
 
 /** @returns buildings of one point of interest, in world coordinates */
 export function buildingsFor(poi) {
+  if (poi.type === 'city') return cityBuildings(poi);
   const r = rng((poi.seed ^ 0x5eed) | 0);
   const cr = Math.cos(poi.rot), sr = Math.sin(poi.rot);
   const out = [];

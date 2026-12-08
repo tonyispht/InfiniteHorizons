@@ -41,7 +41,7 @@ export function resolveBuildings(list, x, z, feet, height, step, out) {
   out.x = x; out.z = z; out.floor = -1e9; out.ceil = 1e9;
   for (const b of list) {
     const dx = out.x - b.x, dz = out.z - b.z;
-    if (Math.abs(dx) > b.radius + 1 || Math.abs(dz) > b.radius + 1) continue;
+    if (Math.abs(dx) > b.radius + 1 || Math.abs(dz) > b.radius + 1 || feet > b.y + b.top + 1) continue;
     let lx = dx * b.cr - dz * b.sr, lz = dx * b.sr + dz * b.cr;
     const y = feet - b.y;
     let moved = false;

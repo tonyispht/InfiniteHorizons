@@ -8,10 +8,10 @@ export const LEAF_STEP = SIZE / (1 << MAX_LEVEL) / RES;
 
 export function createTerrain(R, pool, world) {
   const { scene } = R;
-  const mat = R.material('terrain', S.terrainVS, S.terrainFS, { attributes: ['position', 'normal', 'color', 'mat'], uniforms: ['uCave', 'uCaveBound'], samplers: ['uDetail'], cull: false });
+  const mat = R.material('terrain', S.terrainVS, S.terrainFS, { attributes: ['position', 'normal', 'color', 'mat'], uniforms: ['uCave', 'uCaveBound', 'uCity'], samplers: ['uDetail'], cull: false });
   const depthMat = R.material('terrainDepth', S.terrainVS, S.depthFS, { attributes: ['position', 'normal', 'color', 'mat'], defines: ['DEPTH'], cull: false, depth: true });
   const water = R.material('water', S.waterVS, S.waterFS, { attributes: ['position', 'wd'], uniforms: ['uRipple'], samplers: ['uDetail'], blend: true, cull: false });
-  mat.setArray4('uCave', new Array(32).fill(0)); mat.setVector4('uCaveBound', new Vector4(0, 0, 0, 0));
+  mat.setArray4('uCave', new Array(32).fill(0)); mat.setVector4('uCaveBound', new Vector4(0, 0, 0, 0)); mat.setVector4('uCity', new Vector4(0, 0, 0, 0));
 
   function waterMesh(name, pos, wd, idx) {
     const m = new Mesh(name, scene);

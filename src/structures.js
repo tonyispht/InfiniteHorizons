@@ -4,13 +4,15 @@ import * as S from './shaders.js';
 import { Builder } from './models.js';
 import { rng, clamp, lerp } from './util.js';
 import { buildingsFor } from './settlement.js';
+import { CITY_HALF, GRID0 } from './city.js';
+import { buildStreets } from './citymesh.js';
 import { TEXTURE_NAMES } from './buildtex.js';
 import { texturePixels, TEXTURE_SIZE } from './buildgen/textures.js';
 
 const lin = (r, g, b, a = 0) => [(r / 255) ** 2.2, (g / 255) ** 2.2, (b / 255) ** 2.2, a];
 const WOOD = lin(132, 96, 62), OLDWOOD = lin(104, 90, 74), DARK = lin(62, 46, 34), STONE = lin(142, 136, 126), MOSS = lin(98, 110, 70), TILE = lin(150, 74, 52), RUST = lin(138, 76, 44), CANVAS = lin(196, 150, 86), RED = lin(176, 52, 42), SAND = lin(188, 122, 80), GLASS = lin(40, 52, 64), WINDOW = [1.0, 0.55, 0.18, 1], CRYSTAL = [0.18, 0.7, 1.0, 1], SHROOM = [0.25, 0.95, 0.55, 1], METAL = lin(60, 62, 66);
 
-export const POI_NAMES = { village: 'Village', cave: 'Cave', lookout: 'Mountain Overlook', ruins: 'Ancient Ruins', cabin: 'Abandoned Cabin', camp: 'Remote Campsite', circle: 'Standing Stones', arch: 'Stone Arch', spires: 'Rock Spires', wreck: 'Shipwreck', lighthouse: 'Lighthouse', vehicle: 'Abandoned Truck', waterfall: 'Waterfall', lake: 'Hidden Lake' };
+export const POI_NAMES = { village: 'Village', cave: 'Cave', lookout: 'Mountain Overlook', ruins: 'Ancient Ruins', cabin: 'Abandoned Cabin', camp: 'Remote Campsite', circle: 'Standing Stones', arch: 'Stone Arch', spires: 'Rock Spires', wreck: 'Shipwreck', lighthouse: 'Lighthouse', vehicle: 'Abandoned Truck', waterfall: 'Waterfall', lake: 'Hidden Lake', city: 'City' };
 const WORDS_A = ['Alder', 'Amber', 'Ashen', 'Briar', 'Cinder', 'Copper', 'Elder', 'Fallow', 'Gull', 'Hollow', 'Juniper', 'Larch', 'Mist', 'Otter', 'Raven', 'Silver', 'Thorn', 'Willow'];
 const WORDS_B = ['brook', 'cross', 'dale', 'fall', 'field', 'ford', 'gate', 'haven', 'mere', 'reach', 'rest', 'stead', 'watch', 'wick'];
 export const poiName = (p) => { const R = rng((p.seed + Math.round(p.x * 7 + p.z * 13)) | 0); return `${WORDS_A[(R() * WORDS_A.length) | 0]}${WORDS_B[(R() * WORDS_B.length) | 0]} ${POI_NAMES[p.type]}`; };
@@ -125,6 +127,11 @@ export function createStructures(R, world, field, groundHeight, terrain, pool) {
     const fence = (x0, z0, x1, z1) => { const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 1.8)), a = Math.atan2(-(z1 - z0), x1 - x0); for (let k = 0; k <= n; k++) { const x = lerp(x0, x1, k / n), z = lerp(z0, z1, k / n), y = gy(x, z); B.box(x, y + 0.45, z, 0.14, 1.0, 0.14, OLDWOOD); if (k < n) { const x2 = lerp(x0, x1, (k + 0.5) / n), z2 = lerp(z0, z1, (k + 0.5) / n), y2 = gy(x2, z2); for (const h of [0.42, 0.74]) B.box(x2, y2 + h, z2, Math.hypot(x1 - x0, z1 - z0) / n, 0.09, 0.06, OLDWOOD, a); solid(x2, z2, Math.hypot(x1 - x0, z1 - z0) / n / 2, 0.08, y2 - 0.5, y2 + 0.9, a); } } };
 
     switch (poi.type) {
+      case 'city': {
+        // the city is dead level, so heights are measured straight from its ground
+        buildStreets(B, poi.seed, { solid, post, light: (x, y, z, r, color) => light(x, y, z, r, color, false) });
+        break;
+      }
       case 'village': {
         const wy = gy(0, 0);
         for (let k = 0; k < 14; k++) { const a = (k / 14) * 6.28; block(Math.cos(a) * 1.15, wy + 0.4, Math.sin(a) * 1.15, 0.55, 0.9, 0.3, STONE, -a + 1.57); }
@@ -255,7 +262,7 @@ export function createStructures(R, world, field, groundHeight, terrain, pool) {
   }
 
   function requestBuildings(data) {
-    data.buildings = []; data.meshes = []; data.pending = 0;
+    data.buildings = []; data.meshes = []; data.waiting = new Set();
     for (const spec of buildingsFor(data.poi)) {
       const cr = Math.cos(spec.rot), sr = Math.sin(spec.rot);
       let low = groundHeight(spec.x, spec.z);
@@ -263,24 +270,26 @@ export function createStructures(R, world, field, groundHeight, terrain, pool) {
         const lx = px * spec.w / 2, lz = pz * spec.d / 2;
         low = Math.min(low, groundHeight(spec.x + lx * cr + lz * sr, spec.z - lx * sr + lz * cr));
       }
-      data.pending++;
-      const level = R.q.buildingDetail || 'medium';
-      pool.run({ type: 'building', spec: { ...spec, level } }, -2500 + data.dist, () => data.dead).then((r) => {
-        data.pending--;
+      data.waiting.add(spec);
+      // a whole downtown is only affordable with plain walls, except on the strongest settings
+      const level = spec.city && R.q.grassR < 50 ? 'low' : R.q.buildingDetail || 'medium';
+      const dist = spec.city ? Math.hypot(spec.x - at.x, spec.z - at.z) : data.dist;
+      pool.run({ type: 'building', spec: { ...spec, level } }, -2500 + dist, () => data.dead).then((r) => {
+        data.waiting.delete(spec);
         if (!r || data.dead) return;
         const y = low - 0.03;
         const body = meshOf('building', r.solid, buildMat, spec.x, y, spec.z, spec.rot), pane = meshOf('panes', r.glass, paneMat, spec.x, y, spec.z, spec.rot);
         if (body) { R.addCaster(body, depth); data.meshes.push(body); }
         if (pane) { pane.alphaIndex = 2; data.meshes.push(pane); }
-        data.buildings.push({ x: spec.x, y, z: spec.z, cr, sr, radius: r.radius, solids: r.solids, doors: r.doors, stair: r.stair, floor: r.floor, spec });
+        data.buildings.push({ x: spec.x, y, z: spec.z, cr, sr, top: r.height, radius: r.radius, solids: r.solids, doors: r.doors, stair: r.stair, floor: r.floor, spec });
         if (spec.lit) data.lights.push({ x: spec.x, y: y + r.floor + 2.4, z: spec.z, r: 11, color: [1.3, 0.75, 0.32], always: false });
         if (spec.beacon) data.lights.push({ x: spec.x, y: y + spec.beacon, z: spec.z, r: 90, color: [4, 3.2, 1.8], always: false });
-      }).catch((e) => { data.pending--; console.error('Building failed: ' + e.message); });
+      }).catch((e) => { data.waiting.delete(spec); console.error('Building failed: ' + e.message); });
     }
   }
 
   const live = new Map();
-  const BUILDABLE = new Set(['village', 'cabin', 'camp', 'ruins', 'circle', 'lighthouse', 'lookout', 'arch', 'spires', 'wreck', 'vehicle', 'cave']);
+  const BUILDABLE = new Set(['village', 'cabin', 'camp', 'ruins', 'circle', 'lighthouse', 'lookout', 'arch', 'spires', 'wreck', 'vehicle', 'cave', 'city']);
   const list = world.pois.filter(p => BUILDABLE.has(p.type));
   function instantiate(poi) {
     let data;
@@ -295,7 +304,22 @@ export function createStructures(R, world, field, groundHeight, terrain, pool) {
     data.mesh = mesh; data.B = null; data.poi = poi;
     data.dist = Math.hypot(poi.x - at.x, poi.z - at.z);
     requestBuildings(data);
+    // how far from its centre a site can matter to someone walking about
+    data.reach = poi.type === 'city' ? CITY_HALF + 40 : 70;
+    if (poi.type === 'city') data.meshes.push(cityGround(poi));
     return data;
+  }
+
+  // the city's ground sheet
+  const cityMat = R.material('cityGround', S.cityVS, S.cityFS, { attributes: ['position'], uniforms: ['uGrid'], samplers: ['uDetail'], cull: false });
+  function cityGround(poi) {
+    const m = new Mesh('cityGround', scene), vd = new VertexData(), h = CITY_HALF, y = groundHeight(poi.x, poi.z);
+    vd.positions = [poi.x - h, y, poi.z - h, poi.x + h, y, poi.z - h, poi.x + h, y, poi.z + h, poi.x - h, y, poi.z + h];
+    vd.indices = [0, 1, 2, 0, 2, 3]; vd.applyToMesh(m);
+    m.material = cityMat; m.isPickable = false; m.freezeWorldMatrix();
+    cityMat.setVector4('uGrid', new Vector4(poi.x, poi.z, GRID0, h));
+    terrain.material.setVector4('uCity', new Vector4(poi.x, poi.z, h - 0.05, 0));
+    return m;
   }
 
   let currentCave = null;
@@ -306,9 +330,9 @@ export function createStructures(R, world, field, groundHeight, terrain, pool) {
       let built = false;
       at.x = x; at.z = z;
       for (const p of list) {
-        const d = Math.hypot(p.x - x, p.z - z), has = live.get(p);
-        if (!has && d < 800 && !built) { const s = instantiate(p); live.set(p, s); onSpawn(s); built = true; }
-        else if (has && d > 1000) { has.dead = true; has.mesh.dispose(); for (const m of has.meshes) m.dispose(); live.delete(p); onRemove(has); }
+        const d = Math.hypot(p.x - x, p.z - z), has = live.get(p), range = p.type === 'city' ? 1900 : 800;   // a skyline shows from afar
+        if (!has && d < range && !built) { const s = instantiate(p); live.set(p, s); onSpawn(s); built = true; }
+        else if (has && d > range + 200) { if (p.type === 'city') terrain.material.setVector4('uCity', new Vector4(0, 0, 0, 0)); has.dead = true; has.mesh.dispose(); for (const m of has.meshes) m.dispose(); live.delete(p); onRemove(has); }
       }
       // tell the terrain shader where the nearest cave mouth is
       let best = null, bd = 160;
@@ -323,16 +347,16 @@ export function createStructures(R, world, field, groundHeight, terrain, pool) {
     },
     buildingsNear(x, z, out) {
       for (const s of live.values()) {
-        if (Math.abs(s.poi.x - x) > 70 || Math.abs(s.poi.z - z) > 70) continue;
+        if (Math.abs(s.poi.x - x) > s.reach || Math.abs(s.poi.z - z) > s.reach) continue;
         for (const b of s.buildings) if (Math.abs(b.x - x) < b.radius + 10 && Math.abs(b.z - z) < b.radius + 10) out.push(b);
       }
     },
     /** false while a nearby site is still being generated */
-    settled(x, z) { for (const s of live.values()) if (s.pending && Math.hypot(s.poi.x - x, s.poi.z - z) < 120) return false; return true; },
+    settled(x, z) { for (const s of live.values()) for (const b of s.waiting) if (Math.hypot(b.x - x, b.z - z) < 70) return false; return true; },
     live,
     colliders(x, z, out) {
       for (const s of live.values()) {
-        if (Math.abs(s.poi.x - x) > 60 || Math.abs(s.poi.z - z) > 60) continue;
+        if (Math.abs(s.poi.x - x) > s.reach || Math.abs(s.poi.z - z) > s.reach) continue;
         for (const c of s.colliders) if (Math.abs(c.x - x) < 14 && Math.abs(c.z - z) < 14) out.push(c);
       }
     },

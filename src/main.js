@@ -6,6 +6,7 @@ import { createField, B, BIOME_NAMES } from './field.js';
 import { createTerrain } from './terrain.js';
 import { createVegetation } from './vegetation.js';
 import { createStructures, poiName } from './structures.js';
+import { inCity, GRID0, PITCH, STREET } from './city.js';
 import { createSky } from './sky.js';
 import { createEffects } from './effects.js';
 import { createGround, createPlayer } from './player.js';
@@ -61,7 +62,7 @@ async function createSession(seedText) {
   const veg = createVegetation(R, pool);
   const structures = createStructures(R, world, field, groundHeight, terrain, pool);
   const sky = createSky(R, field.noise, seed);
-  const effects = createEffects(R, groundHeight, () => structures);
+  const effects = createEffects(R, groundHeight, () => structures, (x, z) => inCity(field.city, x, z, 6));
   const gather = (x, z, out) => { veg.colliders(x, z, out); structures.colliders(x, z, out); };
   const player = createPlayer(field, groundHeight, structures, gather);
   const character = createCharacter(R, structures.material, structures.depthMaterial);
@@ -94,6 +95,7 @@ async function createSession(seedText) {
     const p = player.pos, s = field.sample(p.x, p.z, 0), road = s.road, water = s.water, h = s.h;
     if (player.inCave) return 'stone';
     if (p.y > h + 0.25) return 'wood';
+    if (inCity(field.city, p.x, p.z)) return 'stone';
     if (water - p.y > 0.04) return 'water';
     const b = env.biome;
     if (g.uSnow > 0.35 || b === B.SNOW) return 'snow';
@@ -138,7 +140,7 @@ async function createSession(seedText) {
     const p = player.pos;
     for (let i = 0; i < world.pois.length; i++) {
       const poi = world.pois[i]; if (discovered.has(i)) continue;
-      const r = poi.type === 'village' ? 48 : poi.type === 'lake' ? clamp(poi.radius || 0, 30, 60) : poi.type === 'cave' ? 14 : poi.type === 'waterfall' ? 40 : 24;
+      const r = poi.type === 'city' ? 150 : poi.type === 'village' ? 48 : poi.type === 'lake' ? clamp(poi.radius || 0, 30, 60) : poi.type === 'cave' ? 14 : poi.type === 'waterfall' ? 40 : 24;
       if (Math.abs(poi.x - p.x) < r && Math.abs(poi.z - p.z) < r && Math.hypot(poi.x - p.x, poi.z - p.z) < r) { discovered.add(i); ui.toast(poiName(poi)); audio.chime(); break; }
     }
   }
@@ -208,8 +210,8 @@ async function createSession(seedText) {
     play() { ui.show(null); api.setMode('play'); audio.init(); audio.resume(); },
     pause() { api.setMode('paused'); save(); ui.el.time.value = sky.state.time; ui.el.timeLabel.textContent = ui.fmtTime(sky.state.time); ui.el.weather.value = sky.state.auto ? 'auto' : sky.state.weather; ui.show('pause'); },
     resume() { api.play(); },
-    map() { api.setMode('paused'); ui.show('mapScreen'); ui.drawMap(player.pos, rig.yaw, [...discovered].map(i => world.pois[i]).filter(Boolean), travel); },
-    newGame() { spawnState(); veg.refresh(); ready = false; readyClock = 0; api.play(); save(); ui.hint(input.state.touch ? 'Left thumb moves. Drag the right side to look around.' : 'WASD to move · Shift sprint · Space jump · C crouch · V third person · F fly · M map · H hide interface'); },
+    map() { api.setMode('paused'); ui.show('mapScreen'); ui.drawMap(player.pos, rig.yaw, mapPlaces(), travel); },
+    newGame() { spawnState(); veg.refresh(); ready = false; readyClock = 0; api.play(); save(); ui.hint(input.state.touch ? 'Left thumb moves. Drag the right side to look around.' : 'WASD to move · Shift sprint · Space jump · C crouch · V third person · F fly · M map (travel to the city) · H hide interface'); },
     view() { rig.third = !rig.third; rig.current = 1; },
     hud() { ui.toggleHud(); ui.setHud(mode === 'play'); },
     fly() {
@@ -232,7 +234,17 @@ async function createSession(seedText) {
     debug: { player, rig, sky, world, field, structures, R, groundHeight, get fps() { return fps; }, get ready() { return ready; }, warp() { ready = false; readyClock = 0; }, terrain, veg, engine, get mode() { return mode; }, discovered: () => discovered },
     dispose() { engine.stopRenderLoop(); window.removeEventListener('resize', onResize); input.dispose(); pool.dispose(); scene.dispose(); engine.dispose(); },
   };
+  // the city is always on the map, so it can be found in any world
+  function mapPlaces() {
+    const list = [...discovered].map(i => world.pois[i]).filter(Boolean);
+    if (field.city && !list.includes(field.city)) list.push(field.city);
+    return list;
+  }
   function travel(poi) {
+    if (poi.type === 'city') {   // arrive on a main street, looking up it into downtown
+      player.teleport(poi.x + GRID0 + 2 * PITCH + STREET / 2 + 2.6, poi.z + GRID0 + 8);
+      rig.yaw = 0; player.facing = 0; rig.pitch = 0.12; ready = false; readyClock = 0; veg.refresh(); api.play(); return;
+    }
     const local = { village: [0, 12], cabin: [3, 11], ruins: [4, 21], lighthouse: [0, 15] }[poi.type];
     let x = poi.x + 7, z = poi.z - 9;
     if (poi.type === 'cave') { const c = structures.caves.find(c => c.poi === poi), a = c.pts[0], b = c.pts[1], l = Math.hypot(b.x - a.x, b.z - a.z); x = a.x - (b.x - a.x) / l * 7; z = a.z - (b.z - a.z) / l * 7; }
@@ -300,7 +312,7 @@ async function createSession(seedText) {
     }, camera);
 
     camera.getDirectionToRef(Vector3.Forward(), forward);
-    rustle = mode === 'play' && player.grounded && env.biome !== B.DESERT && env.biome !== B.SNOW && !player.inCave ? clamp(player.speed / 8, 0, 1) : 0;
+    rustle = mode === 'play' && player.grounded && !inCity(field.city, p.x, p.z) && env.biome !== B.DESERT && env.biome !== B.SNOW && !player.inCave ? clamp(player.speed / 8, 0, 1) : 0;
     const underwater = camera.position.y < field.sample(camera.position.x, camera.position.z, 0).water && !player.inCave;
     if (!paused) audio.update(dt, {
       camera: camera.position, forward, wind: state.cur.wind + (player.flying ? clamp(player.speed / 60, 0, 1.2) : 0), rain: state.rainNow, night: g.uNight, biome: env.biome, altitude: camera.position.y,
@@ -328,7 +340,7 @@ async function createSession(seedText) {
     if (mode === 'play') {
       if (settings.compass) ui.drawCompass(rig.yaw);
       if (settings.minimap && (frames & 3) === 0) ui.drawMinimap(p, rig.yaw);
-      if (settings.coords) ui.el.coords.textContent = `${BIOME_NAMES[env.biome]}${player.inCave ? ' · underground' : ''}\nX ${Math.round(p.x)}  Z ${Math.round(p.z)}  ·  ${Math.round(p.y)} m\n${ui.fmtTime(sky.state.time)}`;
+      if (settings.coords) ui.el.coords.textContent = `${inCity(field.city, p.x, p.z) ? 'City' : BIOME_NAMES[env.biome]}${player.inCave ? ' · underground' : ''}\nX ${Math.round(p.x)}  Z ${Math.round(p.z)}  ·  ${Math.round(p.y)} m\n${ui.fmtTime(sky.state.time)}`;
       if (settings.perf && (frames & 15) === 0) ui.el.perf.textContent = `${Math.round(fps)} fps · ${engine.getRenderWidth()}×${engine.getRenderHeight()} · ${QUALITY[tier].label}\n${scene.getActiveMeshes().length} meshes · ${terrain.count} terrain tiles · ${veg.counts} plants · ${pool.backlog} jobs`;
       saveClock += dt; if (saveClock > 12) { saveClock = 0; save(); }
     }

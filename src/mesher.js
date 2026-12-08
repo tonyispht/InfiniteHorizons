@@ -2,6 +2,7 @@
 import { clamp, lerp, smooth, hash2 } from './util.js';
 import { SIZE, HALF, CELL, N, climate } from './gen.js';
 import { B } from './field.js';
+import { inCity, GRID0, PITCH, BLOCK, STREET } from './city.js';
 
 const lin = c => c.map(v => Math.pow(v / 255, 2.2));
 const PAL = [
@@ -183,6 +184,10 @@ export function buildMap(field, world, size) {
     let c = PAL[b].map(v => Math.pow(v, 1 / 2.2) * 255);
     if (h < s.water || s.river > 0.6) c = h < -10 ? [30, 66, 98] : [54, 110, 142];
     else { const shade = clamp(1 + (h - hx) / e * 0.45, 0.65, 1.35); c = c.map(v => v * shade); if (s.road > 0.2) c = [150, 124, 92]; }
+    if (inCity(field.city, x, z)) {
+      const q = (v) => ((((v - GRID0 - STREET) % PITCH) + PITCH) % PITCH) < BLOCK;
+      c = q(x - field.city.x) && q(z - field.city.z) ? [168, 170, 178] : [74, 76, 84];
+    }
     data.set([c[0], c[1], c[2], 255], (j * size + i) * 4);
   }
   return { data, size };

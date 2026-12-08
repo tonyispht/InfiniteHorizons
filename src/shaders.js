@@ -117,9 +117,11 @@ export const depthFS = `precision highp float; void main(){ gl_FragColor=vec4(gl
 export const terrainFS = COMMON + LIGHT + `
 varying vec3 vW, vN; varying vec4 vC, vM;
 uniform sampler2D uDetail;
-uniform vec4 uCave[8]; uniform vec4 uCaveBound;
+uniform vec4 uCave[8]; uniform vec4 uCaveBound; uniform vec4 uCity;
 float segd(vec3 p, vec4 a, vec4 b){ vec3 ab=b.xyz-a.xyz, ap=p-a.xyz; float t=clamp(dot(ap,ab)/max(dot(ab,ab),0.001),0.0,1.0); return length(ap-ab*t)-mix(a.w,b.w,t); }
 void main(){
+  // the city lays its own ground
+  if(uCity.z>0.0 && abs(vW.x-uCity.x)<uCity.z && abs(vW.z-uCity.y)<uCity.z) discard;
   if(uCaveBound.w>0.0 && distance(vW,uCaveBound.xyz)<uCaveBound.w && (vW.y > uCave[0].y - uCave[0].w*0.633 + 0.38 || distance(vW.xz,uCave[0].xz) > 6.0)){
     for(int i=0;i<7;i++){ if(segd(vW,uCave[i],uCave[i+1])<0.0) discard; }
   }
@@ -566,4 +568,95 @@ void main(){
   if(kind>0.5 && kind<1.5) c*=3.0;
   else c*=uAmbSky*1.1+uSunColor*0.5+pointLights(vW,vec3(0,1,0))+uFlash;
   gl_FragColor=finish(c,vW,a);
+}`;
+
+// The city's ground: roads, markings, crossings, pavements, the park, and the pools of light under
+// the street lamps. One flat sheet; everything is worked out from the position on the grid.
+export const cityVS = COMMON + `
+attribute vec3 position;
+uniform mat4 viewProjection;
+varying vec3 vW;
+void main(){ vW=position; gl_Position=viewProjection*vec4(position,1.0); }`;
+export const cityFS = COMMON + LIGHT + `
+varying vec3 vW;
+uniform sampler2D uDetail;
+uniform vec4 uGrid;   // city centre x, z, first street edge, half size
+float band(float d, float half_, float px){ return 1.0-smoothstep(half_-px,half_+px,abs(d)); }
+void main(){
+  vec2 local=vW.xz-uGrid.xy;
+  vec2 from=local-(uGrid.z+12.0);            // from the first block's corner
+  vec2 q=mod(from,44.0);                      // 0..32 block, 32..44 street
+  float px=max(fwidth(vW.x)+fwidth(vW.z),0.02);
+  float far_=smoothstep(0.3,1.5,px);
+  vec4 d=texture2D(uDetail,vW.xz*0.4), e=texture2D(uDetail,vW.xz*0.045);
+  float grid=step(abs(local.x),-uGrid.z)*step(abs(local.y),-uGrid.z);   // inside the outer streets
+  bool sx=q.x>=32.0, sz=q.y>=32.0;
+  bool street=(sx||sz)&&grid>0.5;
+  vec3 alb; float gloss=0.0;
+  if(street){
+    alb=vec3(0.045,0.047,0.052)*(0.75+0.5*d.b)*(0.85+0.3*e.a);
+    gloss=1.0;
+    if(sx!=sz){
+      float s=(sx?q.x:q.y)-32.0, t=sx?q.y:q.x;   // across and along
+      float cross_=max(band(t-2.2,1.4,px),band(t-29.8,1.4,px));
+      if(cross_>0.0){
+        float stripe=band(mod(s,1.2)-0.6,0.3,px);
+        alb=mix(alb,vec3(0.55),cross_*mix(stripe,0.5,far_)*step(0.5,s)*step(s,11.5));
+      } else if(t>4.2&&t<27.8){
+        alb=mix(alb,vec3(0.55,0.36,0.02),(band(s-5.82,0.07,px)+band(s-6.18,0.07,px))*(1.0-far_));
+        float lanes=band(s-2.4,0.06,px)+band(s-9.6,0.06,px);
+        alb=mix(alb,vec3(0.45),lanes*(1.0-far_));
+      }
+      float stop=max(band(t-4.4,0.18,px)*step(s,6.0),band(t-27.6,0.18,px)*step(6.0,s));
+      alb=mix(alb,vec3(0.55),stop*(1.0-far_));
+      alb*=1.0-0.2*band(mod(s,12.0)-6.0,6.2,0.3)*band(mod(s,12.0),0.5,0.4);
+    }
+  } else {
+    vec2 b=grid>0.5?q:vec2(0.0);
+    float edge=grid>0.5?min(min(b.x,32.0-b.x),min(b.y,32.0-b.y)):0.0;
+    vec2 tile=abs(fract(vW.xz/1.5)-0.5);
+    float seam=smoothstep(0.5-px*0.8,0.5,max(tile.x,tile.y))*(1.0-far_);
+    if(edge<3.0){
+      alb=vec3(0.30,0.29,0.27)*(0.85+0.3*d.b)*(1.0-0.28*seam);
+      alb=mix(alb,vec3(0.5,0.49,0.46),(1.0-smoothstep(0.22,0.22+px,edge))*grid);
+    } else {
+      alb=vec3(0.17,0.165,0.16)*(0.8+0.4*d.b)*(0.9+0.2*e.a)*(1.0-0.18*seam);
+      vec2 park=from-vec2(88.0);
+      if(park.x>0.0&&park.y>0.0&&park.x<32.0&&park.y<32.0){
+        vec2 c=park-16.0; float r=length(c);
+        float path=max(max(band(c.x,1.6,px),band(c.y,1.6,px)),1.0-smoothstep(5.5-px,5.5+px,r));
+        vec3 lawn=vec3(0.055,0.12,0.028)*(0.7+0.6*d.b)*(0.8+0.4*e.a);
+        alb=mix(lawn,vec3(0.36,0.30,0.22)*(0.85+0.3*d.b),path);
+      }
+    }
+  }
+  vec3 n=vec3(0.0,1.0,0.0);
+  float snow=uSnow*smoothstep(0.25,0.75,e.b+d.a*0.4)*(street?0.55:1.0);
+  alb=mix(alb,vec3(0.72,0.77,0.86),snow);
+  float wet=uWet*(1.0-snow);
+  alb*=1.0-0.4*wet;
+  vec3 nn=normalize(vec3((d.r-0.5)*0.25*(1.0-wet),1.0,(d.g-0.5)*0.25*(1.0-wet)));
+  vec3 col=shade(alb,nn,vW,1.0,0.0,0.0);
+  // pools of lamp light (same positions as the posts)
+  float night=smoothstep(0.05,0.7,uNight);
+  if(night>0.0){
+    vec2 L[8]; L[0]=vec2(-0.75,8.0); L[1]=vec2(-0.75,24.0); L[2]=vec2(32.75,8.0); L[3]=vec2(32.75,24.0);
+    L[4]=vec2(8.0,-0.75); L[5]=vec2(24.0,-0.75); L[6]=vec2(8.0,32.75); L[7]=vec2(24.0,32.75);
+    float glow=0.0;
+    for(int i=0;i<8;i++){
+      vec2 cell=floor((from-L[i]+22.0)/44.0);
+      if(cell.x<0.0||cell.y<0.0||cell.x>4.0||cell.y>4.0) continue;
+      vec2 off=from-L[i]-cell*44.0;
+      float f=max(0.0,1.0-dot(off,off)/70.0);
+      glow+=f*f;
+    }
+    col+=alb*vec3(2.6,1.9,1.0)*glow*night;
+  }
+  if(wet>0.05&&gloss>0.0){
+    vec3 V=normalize(uCamPos-vW);
+    float puddle=smoothstep(0.55,0.68,e.a*0.6+e.b*0.4);
+    float fr=0.04+0.96*pow(1.0-max(V.y,0.0),4.0);
+    col=mix(col,skyBase(reflect(-V,n)),fr*wet*(0.2+0.6*puddle));
+  }
+  gl_FragColor=finish(col,vW,1.0);
 }`;
