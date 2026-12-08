@@ -1,0 +1,28 @@
+# Infinite Horizons
+
+An open-world 3D exploration game that runs in the browser. No quests, no combat: just walk.
+
+**Play:** https://tonyispht.github.io/InfiniteHorizons/
+
+A seeded 12 km world with forests, mountains, rivers, waterfalls, lakes, beaches, jungle, desert,
+snow, caves, villages and ruins, day and night, changing weather, first and third person, a map
+and saving. Babylon.js on WebGL2. Everything is generated in code.
+
+## Controls
+
+WASD move, Shift sprint, Space jump, C crouch, X walk, V camera, M map, H hide interface,
+F3 performance, P or Esc menu. Touch and gamepad are also supported.
+
+## Build
+
+```bash
+npm install
+npm run build      # one self-contained file: dist/index.html
+```
+
+Pushing to `main` publishes the build to GitHub Pages.
+
+## Buildings
+
+Every building comes from [Building Generator](https://github.com/tonyispht/building-generator).
+Its source is in `src/buildgen/` under its own license (`src/buildgen/LICENSE.txt`).

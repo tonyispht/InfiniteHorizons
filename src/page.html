@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Infinite Horizons</title>
+<meta name="claude:search" content="Infinite Horizons is a first and third person open-world 3D exploration game in the browser, with no combat or quests. Walk, swim and climb through a procedurally generated island of forests, mountains, rivers, deserts, snow, caves and villages with day, night and weather.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&display=swap">
+<style>
+:root{--ink:#f6efe0;--dim:#cfc6b2;--gold:#e9b86a;--panel:rgba(14,19,22,.74);--line:rgba(246,239,224,.16);--serif:'Cormorant Garamond',Georgia,serif}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#0b1114;color:var(--ink);font:15px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+[hidden]{display:none!important}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none}
+.screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:10;padding:16px}
+.dim{background:rgba(6,10,12,.45);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+#menu{justify-content:flex-start;padding-left:max(6vw,24px);background:linear-gradient(90deg,rgba(7,12,14,.72),rgba(7,12,14,.25) 45%,transparent 70%)}
+h1{font:600 clamp(40px,8vw,84px)/.95 var(--serif);letter-spacing:.01em;text-shadow:0 4px 30px #0008}
+h2{font:600 32px/1.1 var(--serif);margin-bottom:14px}
+.lede{color:var(--dim);margin:12px 0 28px;max-width:34ch}
+.menu-list{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.menu-list button{background:none;border:0;color:var(--ink);font:500 30px/1.25 var(--serif);cursor:pointer;padding:2px 0 2px 18px;border-left:2px solid var(--line)}
+.menu-list button:hover,.menu-list button:focus-visible{border-color:var(--gold);color:var(--gold);outline:none}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:24px 26px;width:min(460px,100%);max-height:100%;overflow-y:auto;touch-action:pan-y;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.btn{display:block;width:100%;margin-top:8px;padding:10px 14px;background:rgba(246,239,224,.07);border:1px solid var(--line);border-radius:4px;color:var(--ink);font:inherit;cursor:pointer;text-align:center}
+.btn:hover,.btn:focus-visible{border-color:var(--gold);outline:none}
+.btn.primary{background:var(--gold);color:#1c1408;border-color:var(--gold);font-weight:600}
+label.row{display:grid;grid-template-columns:1fr minmax(0,1.2fr) 52px;gap:10px;align-items:center;padding:7px 0}
+label.row output{text-align:right;color:var(--dim);font-variant-numeric:tabular-nums;font-size:13px}
+input[type=range]{width:100%;accent-color:var(--gold);touch-action:none}
+input[type=checkbox]{width:19px;height:19px;accent-color:var(--gold);justify-self:start}
+select,input[type=text]{width:100%;background:#1a2327;color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px;font:inherit;grid-column:span 2;user-select:text;-webkit-user-select:text}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:10px;flex-wrap:wrap}
+.tabs button{background:none;border:0;border-bottom:2px solid transparent;color:var(--dim);padding:8px 11px;font:inherit;cursor:pointer}
+.tabs button.on{color:var(--ink);border-color:var(--gold)}
+.note{color:var(--dim);font-size:13px;margin-top:8px}
+#mapScreen .panel{width:min(980px,100%);display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px}
+#mapCanvas{width:100%;height:auto;border-radius:4px;border:1px solid var(--line);display:block}
+#places{max-height:52vh;overflow-y:auto;touch-action:pan-y}
+.place{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);padding:8px 2px;font:inherit;font-size:14px;cursor:pointer}
+.place:hover{color:var(--gold)}
+@media(max-width:700px){#mapScreen .panel{grid-template-columns:1fr}#places{max-height:20vh}}
+#loading{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse at 50% 35%,#1d2f36,#0b1114 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;text-align:center}
+.track{width:min(320px,70vw);height:2px;background:var(--line)}
+#loadBar{height:100%;width:0;background:var(--gold);transition:width .3s}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:5;text-shadow:0 1px 4px #000a}
+#compass{position:absolute;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(360px,56vw);height:auto}
+#minimap{position:absolute;top:12px;right:12px;width:clamp(96px,13vw,168px);height:auto;border-radius:50%;filter:drop-shadow(0 2px 8px #0007)}
+#coords{position:absolute;left:12px;top:10px;white-space:pre;font-size:12.5px;color:var(--ink);opacity:.9}
+#perf{position:absolute;left:12px;top:68px;white-space:pre;font:11px/1.5 ui-monospace,monospace;opacity:.85}
+#toast{position:absolute;top:16%;left:0;right:0;text-align:center;opacity:0;transform:translateY(8px);transition:.8s}
+#toast.show{opacity:1;transform:none}
+#toast small{display:block;color:var(--gold);font-size:13px}
+#toast b{font:600 clamp(24px,4.5vw,38px) var(--serif)}
+#hint{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;text-align:center;font-size:13px;background:#0b1114aa;border-radius:4px;padding:8px 14px;opacity:0;transition:.6s}
+#hint.show{opacity:1}
+#touch{position:fixed;inset:0;pointer-events:none;z-index:6;display:none}
+#touch.active{display:block}
+#touch button{position:absolute;pointer-events:auto;width:62px;height:62px;border-radius:50%;background:rgba(12,18,20,.4);border:1px solid #fff5;color:#fff;font:600 12px system-ui;touch-action:none}
+#touch button.on{background:rgba(233,184,106,.65);color:#1c1408}
+#btnJump{right:calc(20px + env(safe-area-inset-right));bottom:calc(34px + env(safe-area-inset-bottom))}
+#btnSprint{right:94px;bottom:calc(18px + env(safe-area-inset-bottom))}
+#btnCrouch{right:24px;bottom:108px}
+#btnView{right:96px;bottom:92px}
+#btnPause{right:50%;margin-right:-24px;top:50px;width:48px!important;height:34px!important;border-radius:6px!important}
+#stick{display:none;position:absolute;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:1px solid #fff5;background:#0002}
+#knob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;background:#fff6;transform:translate(-50%,-50%)}
+#btnShowUI{position:fixed;right:8px;bottom:8px;z-index:7;opacity:.18;background:#000;color:#fff;border:0;border-radius:4px;padding:6px 10px;font:12px system-ui}
+#underwater{position:fixed;inset:0;pointer-events:none;background:rgba(10,70,90,.45);z-index:4}
+#error{position:fixed;inset:0;z-index:30;background:#0b1114ee;display:flex;align-items:center;justify-content:center;padding:20px}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0"></canvas>
+<div id="underwater" hidden></div>
+
+<div id="hud" hidden>
+  <canvas id="compass" width="720" height="56"></canvas>
+  <canvas id="minimap" width="220" height="220"></canvas>
+  <div id="coords"></div>
+  <div id="perf"></div>
+  <div id="toast"></div>
+  <div id="hint"></div>
+</div>
+<div id="touch" hidden>
+  <div id="stick"><div id="knob"></div></div>
+  <button id="btnJump">Jump</button><button id="btnSprint">Sprint</button><button id="btnCrouch">Crouch</button><button id="btnView">View</button><button id="btnPause">Menu</button>
+</div>
+<button id="btnShowUI" hidden>Show interface</button>
+
+<div id="menu" class="screen" hidden>
+  <div>
+    <h1>Infinite<br>Horizons</h1>
+    <p class="lede">Nothing to win. Just a very large country to walk across.</p>
+    <div class="menu-list">
+      <button id="btnContinue" data-act="continue" hidden>Continue</button>
+      <button data-act="new">New game</button>
+      <button data-act="settings">Settings</button>
+    </div>
+  </div>
+</div>
+
+<div id="newgame" class="screen dim" hidden>
+  <div class="panel">
+    <h2>New game</h2>
+    <label class="row">World seed<input type="text" id="seed" maxlength="32" autocomplete="off"></label>
+    <p class="note">The same seed always builds the same world. Starting a new game replaces your saved one.</p>
+    <button class="btn" data-act="random">Random seed</button>
+    <button class="btn primary" data-act="begin">Begin walking</button>
+    <button class="btn" data-act="menuBack">Back</button>
+  </div>
+</div>
+
+<div id="pause" class="screen dim" hidden>
+  <div class="panel">
+    <h2>Paused</h2>
+    <label class="row">Time of day<input type="range" id="time" min="0" max="23.95" step="0.05"><output id="timeLabel"></output></label>
+    <label class="row">Weather<select id="weather"></select></label>
+    <button class="btn primary" data-act="resume">Resume</button>
+    <button class="btn" data-act="map">World map and discoveries</button>
+    <button class="btn" data-act="view">Switch first / third person</button>
+    <button class="btn" data-act="hideui">Hide interface (H)</button>
+    <button class="btn" data-act="settings">Settings</button>
+    <button class="btn" data-act="quit">Save and return to title</button>
+  </div>
+</div>
+
+<div id="settings" class="screen dim" hidden>
+  <div class="panel">
+    <h2>Settings</h2>
+    <div class="tabs">
+      <button class="on" data-act="tab" data-tab="g">Graphics</button><button data-act="tab" data-tab="c">Camera and controls</button><button data-act="tab" data-tab="a">Audio</button><button data-act="tab" data-tab="i">Interface</button>
+    </div>
+    <div data-pane="g">
+      <label class="row">Quality<select data-set="quality"><option value="auto">Auto (match this device)</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></label>
+      <label class="row">Resolution<input type="range" data-set="renderScale" min="50" max="130" step="5"><output data-out="renderScale" data-unit="%"></output></label>
+      <label class="row">Adapt to frame rate<input type="checkbox" data-set="dynamic"></label>
+      <label class="row">Day length<input type="range" data-set="dayMinutes" min="6" max="90" step="2"><output data-out="dayMinutes" data-unit=" min"></output></label>
+      <button class="btn" data-act="fullscreen">Toggle fullscreen</button>
+    </div>
+    <div data-pane="c" hidden>
+      <label class="row">Field of view<input type="range" data-set="fov" min="55" max="100" step="1"><output data-out="fov" data-unit="°"></output></label>
+      <label class="row">Camera bob<input type="checkbox" data-set="bob"></label>
+      <label class="row">Look sensitivity<input type="range" data-set="sensitivity" min="0.3" max="2.5" step="0.1"><output data-out="sensitivity" data-unit="×"></output></label>
+      <label class="row">Invert look up/down<input type="checkbox" data-set="invertY"></label>
+      <label class="row">Third-person distance<input type="range" data-set="camDist" min="1.5" max="11" step="0.5"><output data-out="camDist" data-unit=" m"></output></label>
+      <p class="note">Keys: WASD move, Shift sprint, X walk, Space jump, hold Space to climb or swim up, C crouch or dive, V view, wheel zoom, M map, H hide interface, F3 performance, Esc pause. Gamepads work too.</p>
+    </div>
+    <div data-pane="a" hidden>
+      <label class="row">Master<input type="range" data-set="master" min="0" max="100"><output data-out="master" data-unit="%"></output></label>
+      <label class="row">Nature<input type="range" data-set="ambience" min="0" max="100"><output data-out="ambience" data-unit="%"></output></label>
+      <label class="row">Footsteps and effects<input type="range" data-set="effects" min="0" max="100"><output data-out="effects" data-unit="%"></output></label>
+    </div>
+    <div data-pane="i" hidden>
+      <label class="row">Compass<input type="checkbox" data-set="compass"></label>
+      <label class="row">Minimap<input type="checkbox" data-set="minimap"></label>
+      <label class="row">Place, coordinates, time<input type="checkbox" data-set="coords"></label>
+      <label class="row">Performance info<input type="checkbox" data-set="perf"></label>
+    </div>
+    <button class="btn primary" data-act="back">Done</button>
+  </div>
+</div>
+
+<div id="mapScreen" class="screen dim" hidden>
+  <div class="panel">
+    <canvas id="mapCanvas" width="640" height="640"></canvas>
+    <div>
+      <h2>Discoveries</h2>
+      <div id="places"></div>
+      <button class="btn primary" data-act="resume">Back to the world</button>
+    </div>
+  </div>
+</div>
+
+<div id="loading">
+  <h1>Infinite Horizons</h1>
+  <div class="track"><div id="loadBar"></div></div>
+  <div id="loadText">Starting…</div>
+</div>
+<div id="error" hidden><div class="panel"><h2>Something went wrong</h2><p id="errorText"></p><button class="btn primary" data-act="reload">Reload</button></div></div>
+<script>/*GAME*/</script>
+</body>
+</html>
