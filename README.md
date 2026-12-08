@@ -20,7 +20,7 @@ npm install
 npm run build      # one self-contained file: dist/index.html
 ```
 
-Pushing to `main` publishes the build to GitHub Pages.
+The public page is served from the `gh-pages` branch. To update it, build and commit the new `dist/index.html` there.
 
 ## Buildings
 
