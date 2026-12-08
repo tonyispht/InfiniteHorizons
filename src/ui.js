@@ -9,7 +9,7 @@ const $ = (id) => document.getElementById(id);
 
 export function createUI(settings, actions) {
   const el = {};
-  for (const id of ['loading', 'loadText', 'loadBar', 'menu', 'pause', 'settings', 'newgame', 'mapScreen', 'hud', 'compass', 'minimap', 'coords', 'perf', 'toast', 'hint', 'touch', 'stick', 'knob', 'btnJump', 'btnSprint', 'btnCrouch', 'btnView', 'btnPause', 'btnContinue', 'seed', 'time', 'timeLabel', 'weather', 'error', 'errorText', 'mapCanvas', 'places', 'btnShowUI', 'underwater']) el[id] = $(id);
+  for (const id of ['loading', 'loadText', 'loadBar', 'menu', 'pause', 'settings', 'newgame', 'mapScreen', 'hud', 'compass', 'minimap', 'coords', 'perf', 'toast', 'hint', 'touch', 'stick', 'knob', 'btnJump', 'btnSprint', 'btnCrouch', 'btnView', 'btnFly', 'btnPause', 'btnContinue', 'seed', 'time', 'timeLabel', 'weather', 'error', 'errorText', 'mapCanvas', 'places', 'btnShowUI', 'underwater']) el[id] = $(id);
 
   const SCREENS = ['menu', 'pause', 'settings', 'newgame', 'mapScreen'];
   let current = null, back = 'menu';
@@ -31,6 +31,7 @@ export function createUI(settings, actions) {
     else if (act === 'resume') actions.resume();
     else if (act === 'map') actions.map();
     else if (act === 'view') { actions.view(); actions.resume(); }
+    else if (act === 'fly') { actions.resume(); actions.fly(); }
     else if (act === 'quit') actions.quit();
     else if (act === 'hideui') { actions.hud(); actions.resume(); }
     else if (act === 'fullscreen') actions.fullscreen();

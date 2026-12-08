@@ -65,7 +65,11 @@ export function createCharacter(R, material, depthMaterial) {
       const ph = p.stepPhase * Math.PI;
       let hipY = 0.94, lean = 0, tilt = 0;
       const A = [], L = [];
-      if (p.swimming) {
+      if (p.flying) {
+        const fast = clamp((sp - 3) / 25, 0, 1);
+        tilt = fast * 1.3; hipY = 0.94 + fast * 0.15 + Math.sin(idle * 2) * 0.03;
+        for (const s of [-1, 1]) { A.push([lerp(-0.1, s > 0 ? -2.9 : 0.25, fast), s * lerp(0.4, 0.14, fast), -0.2]); L.push([s * 0.08 + 0.05, lerp(0.35, 0.1, fast)]); }
+      } else if (p.swimming) {
         swimT += dt * (1.6 + sp * 1.4);
         const stroke = clamp(sp / 1.5, 0, 1);
         tilt = lerp(0.15, 1.35, stroke); hipY = lerp(0.82, 1.1, stroke);

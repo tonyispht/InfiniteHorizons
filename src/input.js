@@ -1,7 +1,7 @@
 // Keyboard, mouse, touch and gamepad, merged into one state object.
 export function createInput(canvas, ui, handlers, settings) {
   const keys = new Set();
-  const state = { moveX: 0, moveY: 0, sprint: false, walk: false, crouch: false, jump: false, jumpHeld: false, lookX: 0, lookY: 0, zoom: 0, active: false, touch: false };
+  const state = { moveX: 0, moveY: 0, sprint: false, walk: false, crouch: false, jump: false, jumpHeld: false, lookX: 0, lookY: 0, zoom: 0, active: false, touch: false, flying: false };
   const touch = { move: null, look: new Map(), mx: 0, my: 0, jump: false, sprint: false, crouch: false };
   let jumpQueued = false, drag = false, walkToggle = false, pinch = 0, padPrev = [];
   const off = [];
@@ -21,6 +21,7 @@ export function createInput(canvas, ui, handlers, settings) {
     if (!state.active) return;
     if (e.code === 'Space') jumpQueued = true;
     if (e.code === 'KeyV') handlers.view();
+    if (e.code === 'KeyF') handlers.fly();
     if (e.code === 'KeyH') handlers.hud();
     if (e.code === 'KeyX') walkToggle = !walkToggle;
     if (e.code === 'F3') { e.preventDefault(); handlers.perf(); }
@@ -74,12 +75,21 @@ export function createInput(canvas, ui, handlers, settings) {
   const hold = (el, down, up) => { on(el, 'pointerdown', (e) => { e.preventDefault(); state.touch = true; down(); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) on(el, ev, () => up && up()); };
   hold(ui.btnJump, () => { jumpQueued = true; touch.jump = true; }, () => (touch.jump = false));
   hold(ui.btnSprint, () => { touch.sprint = !touch.sprint; ui.btnSprint.classList.toggle('on', touch.sprint); });
-  hold(ui.btnCrouch, () => { touch.crouch = !touch.crouch; ui.btnCrouch.classList.toggle('on', touch.crouch); });
+  // walking: Crouch is a toggle. Flying: it is Down, and works only while held.
+  const setCrouch = (v) => { touch.crouch = v; ui.btnCrouch.classList.toggle('on', v); };
+  hold(ui.btnCrouch, () => setCrouch(state.flying || !touch.crouch), () => { if (state.flying) setCrouch(false); });
+  hold(ui.btnFly, () => handlers.fly());
   hold(ui.btnView, () => handlers.view());
   hold(ui.btnPause, () => handlers.pause());
 
   return {
     state,
+    setFlying(v) {
+      if (v === state.flying) return;
+      state.flying = v; setCrouch(false);
+      ui.btnJump.textContent = v ? 'Up' : 'Jump'; ui.btnCrouch.textContent = v ? 'Down' : 'Crouch';
+      ui.btnFly.classList.toggle('on', v);
+    },
     lock: () => { if (!state.touch) lock(); },
     unlock: () => { lockedBefore = false; try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { /* not locked */ } },
     poll(dt) {
@@ -97,7 +107,7 @@ export function createInput(canvas, ui, handlers, settings) {
         if (ax || ay) { x = ax; y = -ay; analogWalk = Math.hypot(x, y) < 0.6; }
         state.lookX += lx * 2.6 * dt * settings.sensitivity; state.lookY += ly * 1.9 * dt * settings.sensitivity * (settings.invertY ? -1 : 1);
         const b = pad.buttons.map((q) => q.pressed), edge = (i) => b[i] && !padPrev[i];
-        if (edge(0)) jumpQueued = true; if (edge(3)) handlers.view(); if (edge(9)) handlers.pause(); if (edge(8)) handlers.map();
+        if (edge(0)) jumpQueued = true; if (edge(2)) handlers.fly(); if (edge(3)) handlers.view(); if (edge(9)) handlers.pause(); if (edge(8)) handlers.map();
         jumpHeld = jumpHeld || b[0]; crouch = crouch || b[1]; sprint = sprint || b[10] || b[7];
         if (b[12]) state.zoom -= dt * 4; if (b[13]) state.zoom += dt * 4;
         padPrev = b;

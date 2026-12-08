@@ -79,13 +79,13 @@ async function createSession(seedText) {
   const spawnState = () => { player.teleport(world.spawn.x, world.spawn.z); rig.yaw = world.spawn.yaw; rig.pitch = -0.02; rig.third = false; player.facing = rig.yaw; discovered = new Set(); sky.state.time = 8.6; sky.state.weather = 'partly'; sky.state.auto = true; sky.state.nextChange = 220; sky.state.snowCover = 0; sky.snap(); };
 
   function load(s) {
-    player.teleport(s.x, s.z, s.y); rig.yaw = s.yaw; rig.pitch = s.pitch; rig.third = !!s.third; player.facing = s.yaw;
+    player.teleport(s.x, s.z, s.y); player.flying = !!s.flying; rig.yaw = s.yaw; rig.pitch = s.pitch; rig.third = !!s.third; player.facing = s.yaw;
     sky.state.time = s.time; sky.state.weather = s.weather || 'partly'; sky.state.auto = s.auto !== false; sky.snap();
     discovered = new Set(s.discovered || []);
   }
   function save() {
     const p = player.pos;
-    return store.set('ih-save', { v: 1, seedText, x: p.x, y: p.y, z: p.z, yaw: rig.yaw, pitch: rig.pitch, third: rig.third, time: sky.state.time, weather: sky.state.weather, auto: sky.state.auto, discovered: [...discovered] });
+    return store.set('ih-save', { v: 1, seedText, x: p.x, y: p.y, z: p.z, yaw: rig.yaw, pitch: rig.pitch, third: rig.third, flying: player.flying, time: sky.state.time, weather: sky.state.weather, auto: sky.state.auto, discovered: [...discovered] });
   }
   const saved = store.get('ih-save');
   if (saved && saved.seedText === seedText) load(saved); else spawnState();
@@ -193,7 +193,7 @@ async function createSession(seedText) {
   const input = createInput(canvas, ui.el, {
     pause: () => { if (mode === 'play') api.pause(); else if (mode === 'paused' && (ui.screen === 'pause' || ui.screen === 'mapScreen')) api.resume(); else if (mode === 'paused') ui.show('pause'); },
     map: () => { if (mode === 'play') api.map(); else if (ui.screen === 'mapScreen') api.resume(); },
-    view: () => api.view(), hud: () => api.hud(),
+    view: () => api.view(), hud: () => api.hud(), fly: () => api.fly(),
     perf: () => { settings.perf = !settings.perf; ui.refreshSettings(); api.settingChanged('perf'); },
   }, settings);
 
@@ -209,9 +209,14 @@ async function createSession(seedText) {
     pause() { api.setMode('paused'); save(); ui.el.time.value = sky.state.time; ui.el.timeLabel.textContent = ui.fmtTime(sky.state.time); ui.el.weather.value = sky.state.auto ? 'auto' : sky.state.weather; ui.show('pause'); },
     resume() { api.play(); },
     map() { api.setMode('paused'); ui.show('mapScreen'); ui.drawMap(player.pos, rig.yaw, [...discovered].map(i => world.pois[i]).filter(Boolean), travel); },
-    newGame() { spawnState(); veg.refresh(); ready = false; readyClock = 0; api.play(); save(); ui.hint(input.state.touch ? 'Left thumb moves. Drag the right side to look around.' : 'WASD to move · Shift sprint · Space jump · C crouch · V third person · M map · H hide interface'); },
+    newGame() { spawnState(); veg.refresh(); ready = false; readyClock = 0; api.play(); save(); ui.hint(input.state.touch ? 'Left thumb moves. Drag the right side to look around.' : 'WASD to move · Shift sprint · Space jump · C crouch · V third person · F fly · M map · H hide interface'); },
     view() { rig.third = !rig.third; rig.current = 1; },
     hud() { ui.toggleHud(); ui.setHud(mode === 'play'); },
+    fly() {
+      if (mode !== 'play') return;
+      if (!player.toggleFly()) { ui.hint('There is no room to fly in here'); return; }
+      if (player.flying) ui.hint(input.state.touch ? 'Flying. Left thumb moves, Up and Down change height, Sprint boosts.' : 'Flying · look to steer · Space up · C down · Shift boost · F to stop');
+    },
     save,
     quit() { save(); api.setMode('menu'); ui.el.btnContinue.hidden = false; ui.show('menu'); },
     setTime(t) { sky.state.time = t; },
@@ -253,7 +258,8 @@ async function createSession(seedText) {
     inp.lookX = inp.lookY = inp.zoom = 0;
     const p = player.pos;
     if (mode === 'play' && ready) {
-      events = player.update(dt, inp, rig.yaw);
+      events = player.update(dt, inp, rig.yaw, rig.pitch);
+      input.setFlying(player.flying);
     }
     const state = sky.update(wdt, p, (power) => audio.thunder(power));
     if (mode === 'menu') {
@@ -297,13 +303,13 @@ async function createSession(seedText) {
     rustle = mode === 'play' && player.grounded && env.biome !== B.DESERT && env.biome !== B.SNOW && !player.inCave ? clamp(player.speed / 8, 0, 1) : 0;
     const underwater = camera.position.y < field.sample(camera.position.x, camera.position.z, 0).water && !player.inCave;
     if (!paused) audio.update(dt, {
-      camera: camera.position, forward, wind: state.cur.wind, rain: state.rainNow, night: g.uNight, biome: env.biome, altitude: camera.position.y,
+      camera: camera.position, forward, wind: state.cur.wind + (player.flying ? clamp(player.speed / 60, 0, 1.2) : 0), rain: state.rainNow, night: g.uNight, biome: env.biome, altitude: camera.position.y,
       forest: env.biome === B.FOREST || env.biome === B.TAIGA || env.biome === B.JUNGLE ? 1 : 0.15, rustle, river: env.river, falls: env.falls, sea: env.sea, coast: env.coast, fire: env.fire,
       inCave: player.inCave, underwater, nearWater: env.nearWater, dawn: state.time > 5 && state.time < 8,
     });
 
     // shadows and light shafts
-    const focus = new Vector3(p.x + Math.sin(moveYaw) * 18, p.y, p.z + Math.cos(moveYaw) * 18);
+    const focus = new Vector3(p.x + Math.sin(moveYaw) * 18, player.flying || player.gliding ? Math.min(p.y, groundHeight(p.x, p.z) + 6) : p.y, p.z + Math.cos(moveYaw) * 18);
     R.updateShadow(focus, sky.lightDir, player.inCave ? 0 : g.uSunColor.r + g.uSunColor.g);
     R.post.underwater = underwater ? 1 : 0;
     ui.underwater(underwater && !q.post);
@@ -363,6 +369,7 @@ function main() {
     resume: () => session && session.resume(),
     map: () => session && session.map(),
     view: () => session && session.view(),
+    fly: () => session && session.fly(),
     hud: () => session && session.hud(),
     quit: () => session && session.quit(),
     setTime: (t) => session && session.setTime(t),
