@@ -3,7 +3,7 @@ import { WEATHER } from './sky.js';
 import { SIZE, HALF } from './gen.js';
 import { POI_NAMES, poiName } from './structures.js';
 
-export const DEFAULTS = { quality: 'auto', renderScale: 100, dynamic: true, fov: 70, bob: true, sensitivity: 1, invertY: false, camDist: 4.5, master: 80, ambience: 80, effects: 80, compass: true, minimap: true, coords: true, perf: false, dayMinutes: 24 };
+export const DEFAULTS = { quality: 'auto', renderScale: 100, dynamic: true, grass: 100, fov: 70, bob: true, sensitivity: 1, invertY: false, camDist: 4.5, master: 80, ambience: 80, effects: 80, compass: true, minimap: true, coords: true, perf: false, dayMinutes: 24 };
 
 const $ = (id) => document.getElementById(id);
 

@@ -43,7 +43,7 @@ const tierName = () => settings.quality === 'auto' ? detected : settings.quality
 async function createSession(seedText) {
   const old = document.getElementById('view'), canvas = old.cloneNode(false);
   old.replaceWith(canvas);
-  const q = { ...QUALITY[tierName()] };
+  const q = { ...QUALITY[tierName()], grassScale: settings.grass / 100 };
   let tier = tierName();
   const R = createRenderer(canvas, q);
   const { engine, scene, camera, g } = R;
@@ -219,6 +219,7 @@ async function createSession(seedText) {
     settingChanged(key) {
       if (key === 'quality') { setTier(tierName()); }
       if (key === 'renderScale' || key === 'dynamic') { dyn = 1; applyScale(); }
+      if (key === 'grass') { q.grassScale = settings.grass / 100; veg.setGrass(); }
       if (key === 'camDist') rig.distance = settings.camDist;
       if (key === 'dayMinutes') sky.state.dayMinutes = settings.dayMinutes;
       ui.setHud(mode === 'play');

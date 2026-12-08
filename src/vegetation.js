@@ -73,12 +73,14 @@ export function createVegetation(R, pool) {
     }
     grass = new Mesh('grass', scene);
     const vd = new VertexData(); vd.positions = pos; vd.uvs = uv; vd.indices = idx; vd.applyToMesh(grass);
-    const side = Math.round(Math.sqrt(R.q.grass)), spacing = (R.q.grassR * 2) / side, data = new Float32Array(side * side * 4);
+    // the Grass setting thickens the field and, a little, pushes its edge out (70 m is as far as the ground map reaches)
+    const amount = R.q.grassScale || 1, radius = Math.min(70, R.q.grassR * Math.max(1, amount) ** 0.15);
+    const side = Math.round(Math.sqrt(R.q.grass * amount) * (radius / R.q.grassR)), spacing = (radius * 2) / side, data = new Float32Array(side * side * 4);
     for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) data.set([i, j, Rn(), Rn()], (j * side + i) * 4);
     grass.setVerticesBuffer(new VertexBuffer(R.engine, data, 'iPos', false, false, 4, true));
     grass.forcedInstanceCount = side * side; grass.alwaysSelectAsActiveMesh = true; grass.doNotSyncBoundingInfo = true;
     grass.material = grassMat; grass.isPickable = false;
-    grassMat.setFloat('uRadius', R.q.grassR); grassMat.setFloat('uSpacing', spacing);
+    grassMat.setFloat('uRadius', radius); grassMat.setFloat('uSpacing', spacing);
   }
   buildGrass();
 
@@ -226,6 +228,8 @@ export function createVegetation(R, pool) {
       }
     },
     refresh() { dirty = true; },
+    setGrass() { buildGrass(); },
+    get grassClumps() { return grass.forcedInstanceCount; },
     setQuality() { buildGrass(); for (const c of cells.values()) c.used = tick; dirty = true; },
     get counts() { let n = 0; for (const k in full) n += full[k].n; for (const k in mid) n += mid[k].n; return n + impSet.n; },
   };
